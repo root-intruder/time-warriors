@@ -48,6 +48,12 @@ compose.desktop {
             jvmArgs += "-Dapple.awt.application.name=TimewGUI"
         }
 
+        // Linux: let LinuxDesktopIntegration replace AWT's generated WM_CLASS
+        // with the stable value used by the installed .desktop entry.
+        if (System.getProperty("os.name").lowercase().contains("linux")) {
+            jvmArgs += "--add-opens=java.desktop/sun.awt.X11=ALL-UNNAMED"
+        }
+
         val instanceId = project.findProperty("instanceId") as? String
         if (instanceId != null) {
             jvmArgs += "-Dtimewgui.instanceId=$instanceId"

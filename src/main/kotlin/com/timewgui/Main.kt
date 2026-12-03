@@ -33,6 +33,7 @@ import androidx.compose.ui.window.WindowPosition
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import com.timewgui.domain.cli.TimewCli
+import com.timewgui.domain.system.LinuxDesktopIntegration
 import com.timewgui.ui.components.IdleDialog
 import com.timewgui.ui.components.Sidebar
 import com.timewgui.ui.components.StartTimerDialog
@@ -57,6 +58,10 @@ import com.timewgui.viewmodel.TimelineViewModel
 import com.timewgui.viewmodel.TimerViewModel
 
 fun main() {
+    // GNOME uses WM_CLASS + a .desktop entry for the window/dock icon.
+    LinuxDesktopIntegration.configureWindowClass()
+    LinuxDesktopIntegration.install()
+
     // Set macOS dock icon before any AWT/Swing initialization
     try {
         val iconUrl = Thread.currentThread().contextClassLoader.getResource("icon.png")
@@ -109,11 +114,9 @@ fun main() {
     var isWindowVisible by remember { mutableStateOf(true) }
     var recentTagSets by remember { mutableStateOf<List<List<String>>>(emptyList()) }
 
-    val appIcon = remember {
-        val stream = Thread.currentThread().contextClassLoader.getResourceAsStream("icon.png")
-        stream?.use {
-            BitmapPainter(org.jetbrains.skia.Image.makeFromEncoded(it.readBytes()).toComposeImageBitmap())
-        }
+    val appIcon = remember { loadBitmapPainter("icon.png") }
+    val idleTrayIcon = remember {
+        if (isLinuxOs) loadBitmapPainter("tray-icon.png") ?: appIcon else appIcon
     }
 
     // Refresh overtime balance when timer stops
@@ -145,9 +148,9 @@ fun main() {
     // Dynamic tray icon — shows elapsed time as text when running
     val trayIcon = remember(timerViewModel.isRunning, timerViewModel.elapsedTime.inWholeMinutes) {
         if (timerViewModel.isRunning) {
-            createTimerTrayIcon(formatElapsed(timerViewModel.elapsedTime))
+            createTimerTrayIcon(formatTrayElapsed(timerViewModel.elapsedTime))
         } else {
-            appIcon
+            idleTrayIcon
         }
     } ?: appIcon
 
@@ -156,6 +159,7 @@ fun main() {
         Window(
             onCloseRequest = { idleViewModel.keepTracking() },
             title = "Idle Detected",
+            icon = appIcon,
             alwaysOnTop = true,
             resizable = false,
             focusable = true,
@@ -385,8 +389,63 @@ private fun formatElapsed(duration: kotlin.time.Duration): String {
     return if (minutes == 0L) "${hours}h" else "${hours}h ${minutes}m"
 }
 
-/** Renders the elapsed time string as a menu-bar-sized image for the system tray icon. */
+/** Compact form that stays readable in a 24×24 tray slot. */
+private fun formatTrayElapsed(duration: kotlin.time.Duration): String {
+    val totalMinutes = duration.inWholeMinutes
+    return when {
+        totalMinutes < 60 -> "${totalMinutes}m"
+        totalMinutes < 10 * 60 -> "${totalMinutes / 60}:${(totalMinutes % 60).toString().padStart(2, '0')}"
+        else -> "${totalMinutes / 60}h"
+    }
+}
+
+private fun loadBitmapPainter(resource: String): BitmapPainter? {
+    val stream = Thread.currentThread().contextClassLoader.getResourceAsStream(resource) ?: return null
+    return stream.use {
+        BitmapPainter(org.jetbrains.skia.Image.makeFromEncoded(it.readBytes()).toComposeImageBitmap())
+    }
+}
+
+/**
+ * Linux's AWT tray paints transparent pixels white, so use a fully opaque
+ * tile there. macOS menu bars expect a transparent template-style image.
+ */
 private fun createTimerTrayIcon(timeText: String): BitmapPainter {
+    if (!isLinuxOs) return createMenuBarTimerIcon(timeText)
+
+    val size = 64
+    val img = java.awt.image.BufferedImage(size, size, java.awt.image.BufferedImage.TYPE_INT_ARGB)
+    val g = img.createGraphics()
+    g.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING, java.awt.RenderingHints.VALUE_ANTIALIAS_ON)
+    g.setRenderingHint(java.awt.RenderingHints.KEY_TEXT_ANTIALIASING, java.awt.RenderingHints.VALUE_TEXT_ANTIALIAS_ON)
+
+    g.color = java.awt.Color(0xF5, 0x9E, 0x0B)
+    g.fillRect(0, 0, size, size)
+    g.color = java.awt.Color(0x3B, 0x1D, 0x0E)
+    g.stroke = java.awt.BasicStroke(4f)
+    g.drawRect(2, 2, size - 4, size - 4)
+
+    var fontSize = 27
+    var font = java.awt.Font("SansSerif", java.awt.Font.BOLD, fontSize)
+    while (fontSize > 13 && g.getFontMetrics(font).stringWidth(timeText) > size - 12) {
+        fontSize--
+        font = java.awt.Font("SansSerif", java.awt.Font.BOLD, fontSize)
+    }
+    g.font = font
+    val fm = g.fontMetrics
+    val x = (size - fm.stringWidth(timeText)) / 2
+    val y = (size - fm.height) / 2 + fm.ascent
+    g.color = java.awt.Color(0x3B, 0x1D, 0x0E)
+    g.drawString(timeText, x, y)
+    g.dispose()
+
+    val baos = java.io.ByteArrayOutputStream()
+    javax.imageio.ImageIO.write(img, "png", baos)
+    return BitmapPainter(org.jetbrains.skia.Image.makeFromEncoded(baos.toByteArray()).toComposeImageBitmap())
+}
+
+/** Transparent elapsed-time label used in the macOS menu bar. */
+private fun createMenuBarTimerIcon(timeText: String): BitmapPainter {
     val font = java.awt.Font("Menlo", java.awt.Font.BOLD, 11)
     val dummy = java.awt.image.BufferedImage(1, 1, java.awt.image.BufferedImage.TYPE_INT_ARGB)
     val dg = dummy.createGraphics().also { it.font = font }
@@ -410,3 +469,6 @@ private fun createTimerTrayIcon(timeText: String): BitmapPainter {
     javax.imageio.ImageIO.write(img, "png", baos)
     return BitmapPainter(org.jetbrains.skia.Image.makeFromEncoded(baos.toByteArray()).toComposeImageBitmap())
 }
+
+private val isLinuxOs: Boolean
+    get() = System.getProperty("os.name").orEmpty().contains("linux", ignoreCase = true)
