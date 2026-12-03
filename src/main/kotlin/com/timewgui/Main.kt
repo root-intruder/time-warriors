@@ -118,6 +118,9 @@ fun main() {
     val idleTrayIcon = remember {
         if (isLinuxOs) loadBitmapPainter("tray-icon.png") ?: appIcon else appIcon
     }
+    val runningTrayIcon = remember {
+        if (isLinuxOs) loadBitmapPainter("tray-icon-running.png") ?: idleTrayIcon else appIcon
+    }
 
     // Refresh overtime balance when timer stops
     LaunchedEffect(timerViewModel.isRunning) {
@@ -145,14 +148,8 @@ fun main() {
             }
     }
 
-    // Dynamic tray icon — shows elapsed time as text when running
-    val trayIcon = remember(timerViewModel.isRunning, timerViewModel.elapsedTime.inWholeMinutes) {
-        if (timerViewModel.isRunning) {
-            createTimerTrayIcon(formatTrayElapsed(timerViewModel.elapsedTime))
-        } else {
-            idleTrayIcon
-        }
-    } ?: appIcon
+    // Tray icon switches to the red recording variant while the timer runs
+    val trayIcon = (if (timerViewModel.isRunning) runningTrayIcon else idleTrayIcon) ?: appIcon
 
     // Idle dialog — separate always-on-top window so it interrupts the user
     if (idleViewModel.isIdleDialogShowing) {
@@ -389,85 +386,11 @@ private fun formatElapsed(duration: kotlin.time.Duration): String {
     return if (minutes == 0L) "${hours}h" else "${hours}h ${minutes}m"
 }
 
-/** Compact form that stays readable in a 24×24 tray slot. */
-private fun formatTrayElapsed(duration: kotlin.time.Duration): String {
-    val totalMinutes = duration.inWholeMinutes
-    return when {
-        totalMinutes < 60 -> "${totalMinutes}m"
-        totalMinutes < 10 * 60 -> "${totalMinutes / 60}:${(totalMinutes % 60).toString().padStart(2, '0')}"
-        else -> "${totalMinutes / 60}h"
-    }
-}
-
 private fun loadBitmapPainter(resource: String): BitmapPainter? {
     val stream = Thread.currentThread().contextClassLoader.getResourceAsStream(resource) ?: return null
     return stream.use {
         BitmapPainter(org.jetbrains.skia.Image.makeFromEncoded(it.readBytes()).toComposeImageBitmap())
     }
-}
-
-/**
- * Linux's AWT tray paints transparent pixels white, so use a fully opaque
- * tile there. macOS menu bars expect a transparent template-style image.
- */
-private fun createTimerTrayIcon(timeText: String): BitmapPainter {
-    if (!isLinuxOs) return createMenuBarTimerIcon(timeText)
-
-    val size = 64
-    val img = java.awt.image.BufferedImage(size, size, java.awt.image.BufferedImage.TYPE_INT_ARGB)
-    val g = img.createGraphics()
-    g.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING, java.awt.RenderingHints.VALUE_ANTIALIAS_ON)
-    g.setRenderingHint(java.awt.RenderingHints.KEY_TEXT_ANTIALIASING, java.awt.RenderingHints.VALUE_TEXT_ANTIALIAS_ON)
-
-    g.color = java.awt.Color(0xF5, 0x9E, 0x0B)
-    g.fillRect(0, 0, size, size)
-    g.color = java.awt.Color(0x3B, 0x1D, 0x0E)
-    g.stroke = java.awt.BasicStroke(4f)
-    g.drawRect(2, 2, size - 4, size - 4)
-
-    var fontSize = 27
-    var font = java.awt.Font("SansSerif", java.awt.Font.BOLD, fontSize)
-    while (fontSize > 13 && g.getFontMetrics(font).stringWidth(timeText) > size - 12) {
-        fontSize--
-        font = java.awt.Font("SansSerif", java.awt.Font.BOLD, fontSize)
-    }
-    g.font = font
-    val fm = g.fontMetrics
-    val x = (size - fm.stringWidth(timeText)) / 2
-    val y = (size - fm.height) / 2 + fm.ascent
-    g.color = java.awt.Color(0x3B, 0x1D, 0x0E)
-    g.drawString(timeText, x, y)
-    g.dispose()
-
-    val baos = java.io.ByteArrayOutputStream()
-    javax.imageio.ImageIO.write(img, "png", baos)
-    return BitmapPainter(org.jetbrains.skia.Image.makeFromEncoded(baos.toByteArray()).toComposeImageBitmap())
-}
-
-/** Transparent elapsed-time label used in the macOS menu bar. */
-private fun createMenuBarTimerIcon(timeText: String): BitmapPainter {
-    val font = java.awt.Font("Menlo", java.awt.Font.BOLD, 11)
-    val dummy = java.awt.image.BufferedImage(1, 1, java.awt.image.BufferedImage.TYPE_INT_ARGB)
-    val dg = dummy.createGraphics().also { it.font = font }
-    val fm = dg.fontMetrics
-    val textWidth = fm.stringWidth(timeText)
-    dg.dispose()
-
-    val pad = 4
-    val w = textWidth + pad * 2
-    val h = 22
-    val img = java.awt.image.BufferedImage(w, h, java.awt.image.BufferedImage.TYPE_INT_ARGB)
-    val g = img.createGraphics()
-    g.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING, java.awt.RenderingHints.VALUE_ANTIALIAS_ON)
-    g.setRenderingHint(java.awt.RenderingHints.KEY_TEXT_ANTIALIASING, java.awt.RenderingHints.VALUE_TEXT_ANTIALIAS_ON)
-    g.font = font
-    g.color = java.awt.Color.WHITE
-    g.drawString(timeText, pad, (h + fm.ascent - fm.descent) / 2)
-    g.dispose()
-
-    val baos = java.io.ByteArrayOutputStream()
-    javax.imageio.ImageIO.write(img, "png", baos)
-    return BitmapPainter(org.jetbrains.skia.Image.makeFromEncoded(baos.toByteArray()).toComposeImageBitmap())
 }
 
 private val isLinuxOs: Boolean
