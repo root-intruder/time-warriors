@@ -93,8 +93,13 @@ object LinuxDesktopIntegration {
 
         val classPath = System.getProperty("java.class.path").orEmpty()
         val java = File(System.getProperty("java.home"), "bin/java").absolutePath
-        return listOf(java, "-cp", classPath, "com.timewgui.MainKt")
-            .joinToString(" ") { quote(it) }
+        return listOf(
+            java,
+            "--add-opens=java.desktop/sun.awt.X11=ALL-UNNAMED",
+            "-cp",
+            classPath,
+            "com.timewgui.MainKt",
+        ).joinToString(" ") { quote(it) }
     }
 
     private fun quote(value: String): String {
