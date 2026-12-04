@@ -49,6 +49,39 @@ class TagViewModelTest {
     }
 
     @Test
+    fun `topTags orders by usage, breaks ties alphabetically, and excludes archived tags`() = runTest(testDispatcher) {
+        val vm = TagViewModel(stubCli)
+        advanceUntilIdle()
+
+        assertEquals(listOf("coding", "meeting", "review"), vm.topTags)
+
+        try {
+            vm.archiveTag("coding")
+            assertEquals(listOf("meeting", "review"), vm.topTags)
+        } finally {
+            vm.unarchiveTag("coding")
+        }
+    }
+
+    @Test
+    fun `topTags is capped at five`() = runTest(testDispatcher) {
+        stubCli.exportResult = Result.success(
+            (1..6).map { i ->
+                Interval(
+                    i,
+                    Instant.parse("2026-02-27T08:00:00Z"),
+                    Instant.parse("2026-02-27T09:00:00Z"),
+                    listOf("tag$i")
+                )
+            }
+        )
+        val vm = TagViewModel(stubCli)
+        advanceUntilIdle()
+
+        assertEquals(listOf("tag1", "tag2", "tag3", "tag4", "tag5"), vm.topTags)
+    }
+
+    @Test
     fun `filterSuggestions with query filters by substring`() = runTest(testDispatcher) {
         val vm = TagViewModel(stubCli)
         advanceUntilIdle()

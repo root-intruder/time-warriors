@@ -214,6 +214,7 @@ fun TimelineScreen(
             interval = selectedInterval,
             visible = selectedInterval != null,
             availableTags = tagViewModel.availableTags,
+            suggestedTags = tagViewModel.topTags,
             onSave = { id, startTime, endTime, tags, annotation ->
                 selectedInterval?.let { interval ->
                     val tz = kotlinx.datetime.TimeZone.currentSystemDefault()

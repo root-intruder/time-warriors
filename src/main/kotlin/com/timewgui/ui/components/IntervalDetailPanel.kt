@@ -76,6 +76,7 @@ fun IntervalDetailPanel(
     interval: Interval?,
     visible: Boolean,
     availableTags: List<String>,
+    suggestedTags: List<String> = emptyList(),
     onSave: (id: Int, startTime: String, endTime: String?, tags: List<String>, annotation: String?) -> Unit,
     onDelete: (id: Int) -> Unit,
     onSplit: (id: Int) -> Unit,
@@ -167,7 +168,8 @@ fun IntervalDetailPanel(
                     selectedTags = tags,
                     availableTags = availableTags,
                     onTagAdded = { tags = tags + it },
-                    onTagRemoved = { tags = tags - it }
+                    onTagRemoved = { tags = tags - it },
+                    suggestedTags = suggestedTags
                 )
 
                 SectionLabel("Annotation")

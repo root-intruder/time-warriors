@@ -29,6 +29,17 @@ class TagViewModel(
     var availableTags: List<String> by mutableStateOf(emptyList())
         private set
 
+    private var tagUsageCounts: Map<String, Int> by mutableStateOf(emptyMap())
+
+    val topTags: List<String>
+        get() = tagUsageCounts.entries
+            .asSequence()
+            .filter { it.key !in archivedTags }
+            .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key })
+            .take(5)
+            .map { it.key }
+            .toList()
+
     var tagColors: Map<String, Color> by mutableStateOf(loadPersistedColors())
         private set
 
@@ -45,10 +56,12 @@ class TagViewModel(
         scope.launch {
             timewCli.exportIntervals(range = null, tags = emptyList())
                 .onSuccess { intervalList ->
-                    val tags = intervalList
+                    val counts = intervalList
                         .flatMap { it.tags }
-                        .distinct()
-                        .sorted()
+                        .groupingBy { it }
+                        .eachCount()
+                    tagUsageCounts = counts
+                    val tags = counts.keys.sorted()
                     availableTags = tags
                     ensureColorsForTags(tags)
                 }
