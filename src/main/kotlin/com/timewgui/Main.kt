@@ -122,8 +122,9 @@ fun main() {
         if (isLinuxOs) loadBitmapPainter("tray-icon-running.png") ?: idleTrayIcon else appIcon
     }
 
-    // Refresh overtime balance when timer stops
+    // Refresh overtime balance and tag usage when timer state changes
     LaunchedEffect(timerViewModel.isRunning) {
+        tagViewModel.refreshTags()
         if (!timerViewModel.isRunning) {
             overtimeViewModel.refresh()
         }
@@ -320,6 +321,7 @@ fun main() {
             if (showStartTimerDialog) {
                 StartTimerDialog(
                     availableTags = tagViewModel.availableTags,
+                    suggestedTags = tagViewModel.topTags,
                     onStart = { tags ->
                         timerViewModel.startTimer(tags)
                         showStartTimerDialog = false

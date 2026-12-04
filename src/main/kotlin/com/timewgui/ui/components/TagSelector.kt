@@ -1,9 +1,12 @@
 package com.timewgui.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -50,7 +53,8 @@ fun TagSelector(
     availableTags: List<String>,
     onTagAdded: (String) -> Unit,
     onTagRemoved: (String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    suggestedTags: List<String> = emptyList()
 ) {
     var inputText by remember { mutableStateOf("") }
     var isDropdownExpanded by remember { mutableStateOf(false) }
@@ -58,6 +62,9 @@ fun TagSelector(
     val focusManager = LocalFocusManager.current
 
     val query = inputText.trim()
+    val quickTags = remember(suggestedTags, selectedTags) {
+        suggestedTags.filter { it !in selectedTags }.take(5)
+    }
     val suggestions = remember(query, availableTags, selectedTags) {
         if (query.isEmpty()) {
             availableTags.filter { it !in selectedTags }
@@ -80,6 +87,35 @@ fun TagSelector(
                         tag = tag,
                         onRemove = { onTagRemoved(tag) },
                         colors = colors
+                    )
+                }
+            }
+        }
+
+        if (quickTags.isNotEmpty()) {
+            Text(
+                text = "Frequently used",
+                style = MaterialTheme.typography.labelSmall,
+                color = colors.textTertiary,
+                modifier = Modifier.padding(bottom = 6.dp)
+            )
+            @OptIn(ExperimentalLayoutApi::class)
+            FlowRow(
+                modifier = Modifier.padding(bottom = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                quickTags.forEach { tag ->
+                    Text(
+                        text = tag,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = colors.accent,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(colors.accent.copy(alpha = 0.12f))
+                            .border(1.dp, colors.accent.copy(alpha = 0.3f), RoundedCornerShape(20.dp))
+                            .clickable { onTagAdded(tag) }
+                            .padding(horizontal = 10.dp, vertical = 5.dp)
                     )
                 }
             }

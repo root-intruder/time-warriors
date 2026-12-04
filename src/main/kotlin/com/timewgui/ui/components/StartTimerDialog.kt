@@ -35,6 +35,7 @@ import com.timewgui.ui.theme.TimewDimensions
 @Composable
 fun StartTimerDialog(
     availableTags: List<String>,
+    suggestedTags: List<String>,
     onStart: (tags: List<String>) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -74,7 +75,8 @@ fun StartTimerDialog(
                     selectedTags = selectedTags,
                     availableTags = availableTags,
                     onTagAdded = { selectedTags = selectedTags + it },
-                    onTagRemoved = { selectedTags = selectedTags - it }
+                    onTagRemoved = { selectedTags = selectedTags - it },
+                    suggestedTags = suggestedTags
                 )
 
                 OutlinedTextField(
